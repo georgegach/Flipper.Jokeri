@@ -1,11 +1,5 @@
 # Changelog
 
-Versions are major.minor, as the Flipper Apps Catalog requires.
-
-No backticks, code blocks, images, quotes, rules or level-3 headers below this line: the
-catalog runs this file through a Markdown filter that allows only headers 1–2, bold,
-italic, lists and links, and *raises* on anything else rather than stripping it.
-
 ## 0.7 — twelve languages, a landscape layout, the bid gap on the table
 
 First version submitted to the Flipper Apps Catalog.

@@ -27,6 +27,8 @@ Features:
 - Running standings, viewable mid-game
 - Portrait or landscape: hold the Flipper upright or play the table sideways
 - The no-trick penalty at the standard −200 or a harsher −500
+- Twelve languages: English, Georgian, Greek, Russian, Ukrainian, Spanish, Portuguese,
+  Italian, Latin, Swedish, Lithuanian and Polish, rules included
 - **Full Georgian interface**, card table included, in a hand-drawn Mtavruli pixel face
 
 Rules, scoring table and the open questions about regional variants are documented in the
