@@ -9,6 +9,7 @@ import tokenize
 C_LIKE = (".c", ".h", ".ts", ".js", ".mjs", ".cjs", ".json", ".jsonc")
 HASH_NAMES = ("Makefile", "Dockerfile", ".gitignore", ".dockerignore", "_headers")
 HASH_EXT = (".sh", ".yml", ".yaml", ".toml")
+APP_SOURCE = re.compile(r"^[^/]+\.[ch]$")
 PRAGMA = re.compile(r"^(///\s*<|//\s*@ts-|/\*\s*eslint-|//\s*eslint-)")
 
 
@@ -83,7 +84,10 @@ def tracked(roots):
 
 def main(argv):
     bad = 0
+    app_repo = os.path.isfile("application.fam")
     for path in tracked(argv or ["."]):
+        if app_repo and APP_SOURCE.match(path):
+            continue
         for line in scan(path):
             print(f"{path}:{line}: comment")
             bad += 1

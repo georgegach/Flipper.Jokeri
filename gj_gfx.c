@@ -5,6 +5,9 @@ _Static_assert(
     sizeof(GjGfx) == GJ_FB_BYTES + 1,
     "framebuffer must stay 1024 bytes (64x128 == 128x64) + the layout byte");
 
+// One 1024-byte, 1-bit framebuffer, row-major, least significant bit leftmost (the XBM order
+// canvas_draw_xbm expects). It is read as 64x128 in the vertical layout and 128x64 in the
+// horizontal one.
 void gj_gfx_clear(GjGfx* g) {
     memset(g->fb, 0, GJ_FB_BYTES);
 }
@@ -26,6 +29,8 @@ bool gj_gfx_lit(const GjGfx* g, int16_t x, int16_t y) {
     return ((g->fb[y * (W / 8) + (x >> 3)] >> (x & 7)) & 1u) != 0u;
 }
 
+// A divider line that leaves a 1 px gap around anything already drawn on or next to its row,
+// so rules never touch text.
 void gj_gfx_rule(GjGfx* g, int16_t x, int16_t y, int16_t w) {
     uint8_t near[GJ_FB_H > GJ_FB_W ? GJ_FB_H : GJ_FB_W];
     const int16_t W = gj_fb_w(g);

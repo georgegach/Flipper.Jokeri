@@ -22,6 +22,8 @@ _Static_assert(GJ_NO_TRUMP == GJ_SUIT_COUNT, "the trump picker's last row is no-
 
 enum { PauseResume = 0, PauseChart, PauseRules, PauseExit, PauseItemCount };
 
+// The shell is the game's state machine. Its IO (RNG, save, settings) is injected, so the
+// same code runs on the Flipper and in the host test suite.
 static uint32_t io_rng(const GjShellIo* io) {
     return io && io->rng ? io->rng(io->ctx) : 0u;
 }
@@ -741,6 +743,8 @@ static bool play_card_safe(GjApp* st, uint8_t seat, const GjAiPlay* p) {
     return false;
 }
 
+// One timed step: AI turns are paced by wait_ticks so each play stays on screen long enough
+// to follow.
 void gj_shell_tick(GjApp* st, const GjShellIo* io) {
     switch(st->phase) {
     case PhaseSplash:
@@ -828,6 +832,8 @@ void gj_shell_init(GjApp* app, bool save_available) {
     app->wait_ticks = GJ_SPLASH_TICKS;
 }
 
+// Ticks are needed only while the game advances on its own: the splash timer, or an AI seat
+// naming trump, bidding or playing.
 bool gj_shell_needs_tick(const GjApp* st) {
     switch(st->phase) {
     case PhaseSplash:

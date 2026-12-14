@@ -2,10 +2,13 @@
 #include <stddef.h>
 #include <string.h>
 
+// The save file is a raw image of these structs, so any layout change must bump
+// GJ_SAVE_VERSION. These asserts make an accidental change fail the build.
 _Static_assert(sizeof(GjGame) == 282, "GjGame layout changed -> bump GJ_SAVE_VERSION");
 _Static_assert(sizeof(GjSaveFile) == 300, "GjSaveFile layout changed -> bump GJ_SAVE_VERSION");
 _Static_assert(offsetof(GjSaveFile, phase) == 8, "CRC region anchor moved");
 
+// The CRC covers everything after the header, so a torn or truncated write is rejected.
 static uint16_t gj_save_payload_crc(const GjSaveFile* s) {
     const uint8_t* base = (const uint8_t*)s + offsetof(GjSaveFile, phase);
     uint32_t len = (uint32_t)(sizeof(GjSaveFile) - offsetof(GjSaveFile, phase));
@@ -62,6 +65,8 @@ static bool game_sane(const GjGame* g) {
     return true;
 }
 
+// A save resumes only if its header, CRC, phase and every index in the game state check out.
+// Anything else starts a fresh game instead of crashing on a bad file.
 bool gj_save_validate(const GjSaveFile* s) {
     return s->magic == GJ_SAVE_MAGIC && s->version == GJ_SAVE_VERSION &&
            s->payload_crc == gj_save_payload_crc(s) && phase_resumable(s->phase) &&

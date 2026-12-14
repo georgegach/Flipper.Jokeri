@@ -64,6 +64,8 @@ static void io_settings_save(void* ctx, const GjApp* app) {
     c->pending_settings = true;
 }
 
+// Saves are packed under the mutex and written to the SD card after it is released,
+// so storage never blocks input or drawing.
 static void io_flush(AppCtx* c, PendingIo op, bool cfg) {
     if(op == PendingWrite) {
         gj_save_write(c->storage, &c->save_buf);
@@ -169,6 +171,8 @@ int32_t georgian_joker_app(void* p) {
     uint32_t next_tick = furi_get_tick() + tick_period;
     uint16_t last_sig = 0;
     bool have_sig = false;
+    // Event loop. It blocks on the input queue and wakes every GJ_TICK_MS only while something
+    // runs on its own (an AI turn or a timer), so an idle game sleeps until a key press.
     for(;;) {
         furi_mutex_acquire(ctx->mutex, FuriWaitForever);
         bool ticking = gj_shell_needs_tick(&ctx->state->app);
@@ -197,6 +201,7 @@ int32_t georgian_joker_app(void* p) {
         ctx->pending_io = PendingNone;
         bool cfg_pending = ctx->pending_settings;
         ctx->pending_settings = false;
+        // Redraw only when the state actually changed: compare a CRC of it, ignoring countdown ticks.
         uint16_t wt = ctx->state->app.wait_ticks;
         ctx->state->app.wait_ticks = 0;
         uint16_t sig = gj_crc16(&ctx->state->app, sizeof(GjApp));

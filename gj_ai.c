@@ -100,6 +100,9 @@ static bool card_beats(
     return false;
 }
 
+// Expected tricks, doubled so half tricks stay integers. A Joker or a trump Queen or better
+// counts one trick; a trump 10 or Jack half; a side Ace one if its suit is short (it is
+// likely to survive), half if medium; two or more low trumps together add half.
 int gj_ai_hand_value_x2(const GjHand* h, uint8_t trump_suit) {
     uint8_t suit_len[4] = {0, 0, 0, 0};
     for(uint8_t i = 0; i < h->count; i++) {
@@ -135,6 +138,7 @@ int gj_ai_hand_value_x2(const GjHand* h, uint8_t trump_suit) {
     return val_x2;
 }
 
+// Cards that win almost however the hand is played: Jokers and trump Queens or better.
 static int solid_winners(const GjHand* h, uint8_t trump) {
     int n = 0;
     for(uint8_t i = 0; i < h->count; i++) {
@@ -165,14 +169,17 @@ int8_t gj_ai_bid_at(const GjGame* g, uint8_t seat, uint8_t difficulty) {
     int cards = (int)g->cards_this_deal;
     const GjHand* h = &g->hands[seat];
     int value_x2 = gj_ai_hand_value_x2(h, g->trump_suit);
+    // Easy rounds the estimate down. Normal and Hard round up, but bid zero without a sure winner.
     int base = (difficulty == GjDiffEasy) ? value_x2 / 2 : (value_x2 + 1) / 2;
     if(difficulty != GjDiffEasy && base >= 1 && solid_winners(h, g->trump_suit) == 0)
         base = 0;
 
+    // Hard also reads the table: if the bids so far already overshoot the cards, it bids one less.
     if(difficulty == GjDiffHard && base >= 1) {
         int claimed = bids_so_far(g, seat);
         if(claimed + base > cards + 1) base--;
     }
+    // If the hook forbids the bid, take the nearest legal one, preferring lower.
     base = clampi(base, 0, cards);
     if(gj_bid_legal(g, seat, (uint8_t)base)) return (int8_t)base;
     for(int d = 1; d <= cards; d++) {
@@ -184,6 +191,8 @@ int8_t gj_ai_bid_at(const GjGame* g, uint8_t seat, uint8_t difficulty) {
     return (int8_t)base;
 }
 
+// Blind deals are bid before seeing a card: alternate 3 and 2 by seat and deal so the
+// table does not bid in lockstep, nudged off the hooked number.
 int8_t gj_ai_bid_blind(const GjGame* g, uint8_t seat) {
     int cards = (int)g->cards_this_deal;
     int base = ((seat + g->deal_index) % 2 == 0) ? 3 : 2;
@@ -225,6 +234,8 @@ uint8_t gj_ai_pick_trump(const GjGame* g, uint8_t seat, bool blind) {
     return best;
 }
 
+// Leading while short of the bid: an Ace, else a King whose Ace is gone, else the top card
+// of the longest suit.
 static int lead_top_card(const GjGame* g, const GjHand* h) {
     int best = -1;
     for(uint8_t i = 0; i < h->count; i++) {
@@ -270,6 +281,8 @@ static int lead_top_card(const GjGame* g, const GjHand* h) {
 static void ai_lead(
     const GjGame* g, uint8_t seat, uint8_t trump, bool hunting, int jk, GjAiPlay* out) {
     const GjHand* h = &g->hands[seat];
+    // Still short of the bid: spend the Joker as a demand only once it is safe (the other Joker
+    // is out, trump is nearly exhausted, or every card is a winner); otherwise lead a top card.
     if(hunting) {
         if(jk >= 0) {
             bool other_joker_gone = g->jokers_seen >= 1;
@@ -293,6 +306,8 @@ static void ai_lead(
         out->demand_suit = 0;
         return;
     }
+    // Bid already made: shed the Joker as an underplay if every other card would win;
+    // otherwise lead the cheapest card.
     if(jk >= 0 && (count_nonjoker(h) == 0 || hand_all_winners(h, trump))) {
         out->hand_idx = (uint8_t)jk;
         out->kind = GjJokerUnderplay;
@@ -363,6 +378,8 @@ static void ai_follow(
         }
     }
 
+    // Still short of the bid: win with the cheapest winning card, but keep a top card in hand
+    // unless playing fourth. Spend the Joker only when every remaining trick is needed.
     if(hunting) {
         if(cheapest_winner >= 0) {
             GjCard cw = h->cards[cheapest_winner];
@@ -395,6 +412,8 @@ static void ai_follow(
         return;
     }
 
+    // Bid made: duck with the highest card that still loses, then underplay the Joker,
+    // and win only when forced.
     if(highest_loser >= 0) {
         out->hand_idx = (uint8_t)highest_loser;
         out->kind = GjPlayNormal;
@@ -441,6 +460,8 @@ void gj_ai_choose_card(const GjGame* g, uint8_t seat, GjAiPlay* out) {
     else
         ai_follow(g, seat, mask, trump, hunting, jk, out);
 
+    // Safety net: should a heuristic pick an illegal card, fall back to the first legal one
+    // so an AI seat can never stall the game.
     if(out->hand_idx >= h->count || !((mask >> out->hand_idx) & 1u)) {
         for(uint8_t i = 0; i < h->count; i++) {
             if(!((mask >> i) & 1u)) continue;

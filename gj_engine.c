@@ -4,6 +4,8 @@
 
 #include "gj_engine.h"
 
+// Cards per deal in a standard pulka: one up to eight, four nines, eight back down to one,
+// then four nines bid blind.
 static const uint8_t gj_schedule[GJ_NUM_DEALS] = {
     1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 9, 8, 7, 6, 5, 4, 3, 2, 1, 9, 9, 9, 9};
 
@@ -32,6 +34,7 @@ bool gj_deal_trump_is_named(uint8_t mode, uint8_t deal_index) {
     return gj_deal_cards_for(mode, deal_index) == 9;
 }
 
+// Fisher-Yates. The RNG is injected so host tests can replay any deal from a seed.
 void gj_shuffle(GjCard* deck, uint8_t n, GjRngFn rng, void* ctx) {
     if(n < 2 || !rng) return;
     for(uint8_t i = (uint8_t)(n - 1); i > 0; i--) {
@@ -42,6 +45,7 @@ void gj_shuffle(GjCard* deck, uint8_t n, GjRngFn rng, void* ctx) {
     }
 }
 
+// Hand order on screen: both Jokers first, then suits in id order, each from Ace down.
 static uint16_t gj_sort_key(GjCard c) {
     if(gj_is_joker(c)) return (uint16_t)(c - GJ_JOKER_1);
     return (uint16_t)(2 + gj_suit(c) * 9 + (8 - gj_rank(c)));
@@ -83,6 +87,8 @@ void gj_deal_begin(GjGame* g, GjRngFn rng, void* ctx) {
 
     GjCard deck[GJ_DECK_SIZE];
     uint8_t k = 0;
+    // Card id = suit * 9 + rank (6 up to Ace). Ids 0 and 27 are the 6 of spades and the 6 of
+    // clubs: the two Jokers take their place, keeping the deck at 36.
     for(GjCard id = 0; id < 36; id++) {
         if(id == 0 || id == 27) continue;
         deck[k++] = id;
@@ -93,6 +99,7 @@ void gj_deal_begin(GjGame* g, GjRngFn rng, void* ctx) {
     gj_shuffle(deck, GJ_DECK_SIZE, rng, ctx);
 
     for(uint8_t b = 0; b < GJ_PLAYERS; b++) {
+        // Each seat gets a contiguous block, starting left of the dealer.
         uint8_t s = (uint8_t)((g->dealer + 1 + b) % GJ_PLAYERS);
         g->hands[s].count = cards;
         for(uint8_t c = 0; c < cards; c++) g->hands[s].cards[c] = deck[b * cards + c];
@@ -116,6 +123,9 @@ void gj_deal_begin(GjGame* g, GjRngFn rng, void* ctx) {
     g->trick_plays = 0;
     g->tricks_played = 0;
 
+    // Short deals turn up the next undealt card as trump; a Joker turned up means no trump.
+    // Nine-card deals use the whole deck, so trump is named instead (gj_trump_namer).
+    // The turned-up card is public, so it counts toward the seen-card tallies the AI reads.
     if(cards <= 8) {
         GjCard t = deck[4 * cards];
         g->trump_card = t;
@@ -147,6 +157,8 @@ void gj_set_trump(GjGame* g, uint8_t suit_or_no_trump) {
 
 bool gj_bid_legal(const GjGame* g, uint8_t seat, uint8_t bid) {
     if(bid > g->cards_this_deal) return false;
+    // The hook: the dealer bids last and may not make the bids add up to the cards dealt,
+    // so at least one player at the table must fail.
     if(seat == g->dealer) {
         int sum = 0;
         bool all_bid = true;
@@ -185,6 +197,8 @@ bool gj_bidding_done(const GjGame* g) {
 }
 
 uint16_t gj_legal_moves(const GjGame* g, uint8_t seat) {
+    // Bitmask over hand indices. A Joker is always playable. Otherwise follow the led suit;
+    // without it, play trump if you hold any; without either, play anything.
     const GjHand* h = &g->hands[seat];
     uint8_t n = h->count;
     uint16_t mask = 0;
@@ -214,6 +228,7 @@ uint16_t gj_legal_moves(const GjGame* g, uint8_t seat) {
         }
     }
 
+    // A Joker led as a demand forces the holder of that suit to give up their highest card of it.
     if(demand && has) {
         mask = (uint16_t)(mask | (1u << hi_idx));
         return mask;
@@ -258,6 +273,8 @@ bool gj_play_card(GjGame* g, uint8_t seat, uint8_t hand_idx, uint8_t kind, uint8
 
     bool leading = (g->led_suit == GJ_SUIT_NONE);
 
+    // The Joker's tempers. Leading: demand a named suit, demand trump, or underplay while naming
+    // the suit to follow. Following: take the trick, or underplay as the lowest card in the game.
     if(gj_is_joker(card)) {
         if(leading) {
             if(kind == GjJokerDemandSuit) {
@@ -302,6 +319,7 @@ bool gj_play_card(GjGame* g, uint8_t seat, uint8_t hand_idx, uint8_t kind, uint8
     g->trick[seat].kind = kind;
     g->trick_plays = (uint8_t)(g->trick_plays + 1);
 
+    // Next to play is the next seat clockwise that has not played to this trick yet.
     uint8_t nx = (uint8_t)((seat + 1) % GJ_PLAYERS);
     while(g->trick_plays < 4 && g->trick[nx].card != GJ_CARD_NONE)
         nx = (uint8_t)((nx + 1) % GJ_PLAYERS);
@@ -312,6 +330,9 @@ bool gj_play_card(GjGame* g, uint8_t seat, uint8_t hand_idx, uint8_t kind, uint8
 uint8_t gj_trick_best_seat(const GjGame* g) {
     uint8_t leader = g->trick_leader;
 
+    // Order of strength: a Joker played to take or lead as a demand wins (the later of two Jokers
+    // beats the earlier); then the highest trump; then the highest card of the led suit.
+    // An underplayed Joker never wins. If nothing qualifies, the leader takes the trick.
     int win = -1;
     for(uint8_t p = 0; p < GJ_PLAYERS; p++) {
         uint8_t s = (uint8_t)((leader + p) % GJ_PLAYERS);
@@ -398,6 +419,9 @@ bool gj_deal_done(const GjGame* g) {
     return g->tricks_played == g->cards_this_deal;
 }
 
+// Scoring: bid one or more and take none = khishti (-200 or -500). Miss the bid = 10 per trick.
+// Make it: a zero bid scores 50, bidding every card scores 100 per trick, otherwise 50 per
+// trick bid plus 50.
 int16_t gj_score_for(uint8_t bid, uint8_t took, uint8_t cards_dealt, int16_t khishti) {
     if(bid > 0 && took == 0) return khishti;
     if(took != bid) return (int16_t)(took * 10);
@@ -429,6 +453,7 @@ uint8_t gj_winner(const GjGame* g) {
     return best;
 }
 
+// CRC-16/XMODEM (polynomial 0x1021, initial 0), used for the save file and frame diffing.
 uint16_t gj_crc16(const void* data, uint32_t len) {
     const uint8_t* p = (const uint8_t*)data;
     uint16_t crc = 0;

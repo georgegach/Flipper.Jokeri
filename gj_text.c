@@ -1,5 +1,6 @@
 #include "gj_text.h"
 
+// Decodes one UTF-8 code point (up to three bytes) and advances. Malformed bytes become U+FFFD.
 uint16_t gj_text_next(const char** s) {
     const unsigned char* p = (const unsigned char*)*s;
     uint16_t cp;
@@ -21,6 +22,8 @@ uint16_t gj_text_next(const char** s) {
     return cp;
 }
 
+// All text is drawn in capitals: lowercase maps to its capital through the generated case
+// table, sorted by code point for a binary search.
 uint16_t gj_text_caps(uint16_t cp) {
     uint16_t lo = 0, hi = gj_case_count;
     while(lo < hi) {
@@ -35,6 +38,7 @@ uint16_t gj_text_caps(uint16_t cp) {
     return cp;
 }
 
+// Glyph for a code point from the generated font table (gj_glyphs.c), or 0 if the font lacks it.
 const GjGlyph* gj_text_glyph(uint16_t cp) {
     cp = gj_text_caps(cp);
     uint16_t lo = 0, hi = gj_glyph_count;
@@ -67,6 +71,8 @@ uint16_t gj_text_width(const char* s) {
     return (uint16_t)(w ? w - 1u : 0u);
 }
 
+// cap_y is the top of a capital; glyphs carry their own top row, so accents and descenders
+// extend above and below it.
 static int16_t glyph_y(int16_t cap_y, const GjGlyph* gl, uint8_t scale) {
     return (int16_t)(cap_y + (GJ_TEXT_CAP - gl->top) * scale);
 }
@@ -112,6 +118,8 @@ void gj_text_draw_scaled(
     }
 }
 
+// Splits off one line no wider than max_w: stores its byte length and returns where the next
+// line starts. Breaks at the last space that fits, mid-word only if a word alone is too wide.
 const char* gj_text_wrap(const char* s, uint16_t max_w, uint16_t* line_bytes) {
     while(*s == ' ') s++;
     const char* p = s;
