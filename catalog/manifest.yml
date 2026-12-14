@@ -3,7 +3,6 @@ sourcecode:
   location:
     origin: https://github.com/georgegach/Flipper.Jokeri.git
     commit_sha: e23e10a2748f580191a36bc4f5863238a578b050
-author: "George Gach"
 changelog: "@./CHANGELOG.md"
 description: "@./catalog/description.md"
 screenshots:

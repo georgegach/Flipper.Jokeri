@@ -11,10 +11,10 @@ canvas, the capture must stay in the Flipper's landscape framebuffer — the app
 will appear rotated in the listing, as it does for every vertical Flipper app.
 `tools/catalog_preflight.py` enforces all of this on every push.
 
-These were taken over the RPC screen stream instead (USB serial from the Mac, 1-bit frame
-scaled x4 nearest-neighbour, black on Flipper orange). The bundler thresholds every pixel to
-black/transparent after its own nearest downscale, so the bundled result is identical to a
-qFlipper capture of the same frame.
+These are the Flipper's own screen frames, read from the same RPC screen stream that
+qFlipper's screenshot button saves, over USB serial, and written the way qFlipper writes
+them: each 1-bit pixel scaled 4x nearest-neighbour, in qFlipper's exact palette (254,138,44
+for unlit, 0,0,0 for lit), 512x256, two colours and nothing else. No frame was retouched.
 
 The bid, Joker and table shots come from one real Quick Nines deal: both Jokers, four Aces,
 two Kings, spades named trump. The device's RNG cannot be steered, so the deal was found on the
